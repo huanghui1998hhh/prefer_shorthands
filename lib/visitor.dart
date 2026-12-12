@@ -8,16 +8,22 @@ import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 import 'package:prefer_shorthands/utils.dart';
 
+import 'analysis_options.dart';
 import 'main.dart';
 import 'settings.dart';
 
 class Visitor extends SimpleAstVisitor<void> {
-  const Visitor(this.rule, this.context);
+  Visitor(this.rule, this.context);
 
   final AnalysisRule rule;
   final RuleContext context;
 
   Settings get settings => plugin.settings;
+
+  late final bool _isOmitLocalVariableTypesEnabled = isLintRuleEnabled(
+    context,
+    'omit_local_variable_types',
+  );
 
   void registerNodeProcessors(
     RuleVisitorRegistry registry,
@@ -91,8 +97,14 @@ class Visitor extends SimpleAstVisitor<void> {
     final variableListType = variableList?.type;
     final hasExplicitType = variableListType != null;
 
-    if (!hasExplicitType && !settings.convertImplicitDeclaration) {
-      return;
+    if (!hasExplicitType) {
+      if (!settings.convertImplicitDeclaration) {
+        return;
+      }
+      if ((variableList?.isLocalVariable ?? false) &&
+          _isOmitLocalVariableTypesEnabled) {
+        return;
+      }
     }
 
     if (expression is RecordLiteral &&

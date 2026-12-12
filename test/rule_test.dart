@@ -3,6 +3,7 @@
 import 'dart:io';
 
 import 'package:analyzer/src/lint/registry.dart';
+import 'package:analyzer/utilities/package_config_file_builder.dart';
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:prefer_shorthands/main.dart';
 import 'package:prefer_shorthands/settings.dart';
@@ -579,5 +580,458 @@ class FailureResult extends Result {
         lint(119, 39),
       ],
     );
+  }
+
+  /// https://github.com/huanghui1998hhh/prefer_shorthands/issues/25
+  /// When `omit_local_variable_types` is enabled (list form) and
+  /// `convert_implicit_declaration: true`, skip implicit local variables
+  /// while keeping top-level variables, class fields, and explicit local vars.
+  void test_25_omit_local_variable_types_list() async {
+    plugin.settings = Settings(convertImplicitDeclaration: true);
+    newAnalysisOptionsYamlFile(testPackageRootPath, '''
+linter:
+  rules:
+    - prefer_shorthands
+    - omit_local_variable_types
+''');
+
+    const code = '''
+final topUrl = Endpoint.parse('https://example.com');
+
+class ApiClient {
+  final fieldUrl = Endpoint.parse('https://example.com');
+  static const defaultDirection = Direction.left;
+
+  void fetch(String productId) {
+    final url = Endpoint.parse(
+      'https://www.migros.com.tr/rest/products/screens/\$productId',
+    );
+    var dir = Direction.left;
+    const constDir = Direction.right;
+    late final lateUrl = Endpoint.parse('https://example.com');
+    final Endpoint explicitUrl = Endpoint.parse('https://example.com');
+    for (var loopDir = Direction.left; loopDir.index > 0;) {
+      break;
+    }
+    print([url, dir, constDir, lateUrl, explicitUrl]);
+  }
+}
+
+final closureTop = () {
+  final localInClosure = Endpoint.parse('https://example.com');
+  return localInClosure;
+};
+
+class Endpoint {
+  static Endpoint parse(String url) => Endpoint();
+}
+
+enum Direction { left, right }
+''';
+
+    final topOffset = code.indexOf("Endpoint.parse('https://example.com')");
+    final fieldOffset = code.indexOf(
+      "Endpoint.parse('https://example.com')",
+      topOffset + 1,
+    );
+    final explicitOffset =
+        code.indexOf('final Endpoint explicitUrl = ') +
+        'final Endpoint explicitUrl = '.length;
+
+    await assertDiagnostics(code, [
+      lint(topOffset, 37), // topUrl
+      lint(fieldOffset, 37), // fieldUrl
+      lint(code.indexOf('Direction.left'), 14), // defaultDirection
+      lint(explicitOffset, 37), // explicitUrl
+    ]);
+  }
+
+  void test_25_omit_local_variable_types_map_true() async {
+    plugin.settings = Settings(convertImplicitDeclaration: true);
+    newAnalysisOptionsYamlFile(testPackageRootPath, '''
+linter:
+  rules:
+    prefer_shorthands: true
+    omit_local_variable_types: true
+''');
+
+    const code = '''
+final topUrl = Endpoint.parse('https://example.com');
+
+void fetch() {
+  final url = Endpoint.parse('https://example.com');
+  final Endpoint explicitUrl = Endpoint.parse('https://example.com');
+  print([url, explicitUrl]);
+}
+
+class Endpoint {
+  static Endpoint parse(String url) => Endpoint();
+}
+''';
+
+    await assertDiagnostics(code, [
+      lint(15, 37), // topUrl
+      lint(
+        code.indexOf('final Endpoint explicitUrl = ') +
+            'final Endpoint explicitUrl = '.length,
+        37,
+      ), // explicitUrl
+    ]);
+  }
+
+  void test_25_omit_local_variable_types_map_false() async {
+    plugin.settings = Settings(convertImplicitDeclaration: true);
+    newAnalysisOptionsYamlFile(testPackageRootPath, '''
+linter:
+  rules:
+    prefer_shorthands: true
+    omit_local_variable_types: false
+''');
+
+    const code = '''
+void fetch() {
+  final url = Endpoint.parse('https://example.com');
+  print(url);
+}
+
+class Endpoint {
+  static Endpoint parse(String url) => Endpoint();
+}
+''';
+
+    await assertDiagnostics(code, [
+      lint(code.indexOf("Endpoint.parse('https://example.com')"), 37),
+    ]);
+  }
+
+  void test_25_omit_local_variable_types_via_relative_include() async {
+    plugin.settings = Settings(convertImplicitDeclaration: true);
+    newFile('$testPackageRootPath/base_options.yaml', '''
+linter:
+  rules:
+    - omit_local_variable_types
+''');
+    newAnalysisOptionsYamlFile(testPackageRootPath, '''
+include: base_options.yaml
+linter:
+  rules:
+    - prefer_shorthands
+''');
+
+    const code = '''
+final topUrl = Endpoint.parse('https://example.com');
+
+void fetch() {
+  final url = Endpoint.parse('https://example.com');
+  print(url);
+}
+
+class Endpoint {
+  static Endpoint parse(String url) => Endpoint();
+}
+''';
+
+    await assertDiagnostics(code, [
+      lint(15, 37), // only topUrl; local url is skipped
+    ]);
+  }
+
+  void test_25_omit_local_variable_types_via_package_include() async {
+    plugin.settings = Settings(convertImplicitDeclaration: true);
+    final lintsPkg = newPackage('my_lints');
+    lintsPkg.addFile('lib/analysis_options.6.0.0.yaml', '''
+linter:
+  rules:
+    - omit_local_variable_types
+''');
+    lintsPkg.addFile('lib/analysis_options.yaml', '''
+include: analysis_options.6.0.0.yaml
+''');
+    writeTestPackageConfig(PackageConfigFileBuilder());
+
+    newAnalysisOptionsYamlFile(testPackageRootPath, '''
+include: package:my_lints/analysis_options.yaml
+linter:
+  rules:
+    - prefer_shorthands
+''');
+
+    const code = '''
+final topUrl = Endpoint.parse('https://example.com');
+
+void fetch() {
+  final url = Endpoint.parse('https://example.com');
+  print(url);
+}
+
+class Endpoint {
+  static Endpoint parse(String url) => Endpoint();
+}
+''';
+
+    await assertDiagnostics(code, [
+      lint(15, 37), // only topUrl; local url is skipped via package include
+    ]);
+  }
+
+  void test_25_omit_local_variable_types_disabled_overriding_include() async {
+    plugin.settings = Settings(convertImplicitDeclaration: true);
+    newFile('$testPackageRootPath/base_options.yaml', '''
+linter:
+  rules:
+    - omit_local_variable_types
+''');
+    newAnalysisOptionsYamlFile(testPackageRootPath, '''
+include: base_options.yaml
+linter:
+  rules:
+    prefer_shorthands: true
+    omit_local_variable_types: false
+''');
+
+    const code = '''
+void fetch() {
+  final url = Endpoint.parse('https://example.com');
+  print(url);
+}
+
+class Endpoint {
+  static Endpoint parse(String url) => Endpoint();
+}
+''';
+
+    await assertDiagnostics(code, [
+      lint(code.indexOf("Endpoint.parse('https://example.com')"), 37),
+    ]);
+  }
+
+  void test_25_omit_local_variable_types_ignored_in_analyzer_errors() async {
+    plugin.settings = Settings(convertImplicitDeclaration: true);
+    newFile('$testPackageRootPath/base_options.yaml', '''
+linter:
+  rules:
+    - omit_local_variable_types
+''');
+    newAnalysisOptionsYamlFile(testPackageRootPath, '''
+include: base_options.yaml
+analyzer:
+  errors:
+    omit_local_variable_types: ignore
+linter:
+  rules:
+    - prefer_shorthands
+''');
+
+    const code = '''
+void fetch() {
+  final url = Endpoint.parse('https://example.com');
+  print(url);
+}
+
+class Endpoint {
+  static Endpoint parse(String url) => Endpoint();
+}
+''';
+
+    await assertDiagnostics(code, [
+      lint(code.indexOf("Endpoint.parse('https://example.com')"), 37),
+    ]);
+  }
+
+  void test_25_omit_local_variable_types_multiple_includes_precedence() async {
+    plugin.settings = Settings(convertImplicitDeclaration: true);
+    newFile('$testPackageRootPath/a.yaml', '''
+linter:
+  rules:
+    omit_local_variable_types: true
+''');
+    newFile('$testPackageRootPath/b.yaml', '''
+linter:
+  rules:
+    omit_local_variable_types: false
+''');
+    newAnalysisOptionsYamlFile(testPackageRootPath, '''
+include:
+  - a.yaml
+  - b.yaml
+linter:
+  rules:
+    - prefer_shorthands
+''');
+
+    const code = '''
+void fetch() {
+  final url = Endpoint.parse('https://example.com');
+  print(url);
+}
+
+class Endpoint {
+  static Endpoint parse(String url) => Endpoint();
+}
+''';
+
+    await assertDiagnostics(code, [
+      lint(code.indexOf("Endpoint.parse('https://example.com')"), 37),
+    ]);
+  }
+
+  void test_25_omit_local_variable_types_cyclic_include() async {
+    plugin.settings = Settings(convertImplicitDeclaration: true);
+    newFile('$testPackageRootPath/a.yaml', '''
+include: b.yaml
+''');
+    newFile('$testPackageRootPath/b.yaml', '''
+include: a.yaml
+''');
+    newAnalysisOptionsYamlFile(testPackageRootPath, '''
+include: a.yaml
+linter:
+  rules:
+    - prefer_shorthands
+''');
+
+    const code = '''
+void fetch() {
+  final url = Endpoint.parse('https://example.com');
+  print(url);
+}
+
+class Endpoint {
+  static Endpoint parse(String url) => Endpoint();
+}
+''';
+
+    await assertDiagnostics(code, [
+      lint(code.indexOf("Endpoint.parse('https://example.com')"), 37),
+    ]);
+  }
+
+  Future<void> _checkImplicitLocal(
+    String options, {
+    required bool expectShorthand,
+  }) async {
+    plugin.settings = Settings(convertImplicitDeclaration: true);
+    newAnalysisOptionsYamlFile(testPackageRootPath, options);
+    const code = '''
+enum Direction { left, right }
+
+void f() {
+  final inferred = Direction.left;
+  final Direction explicit = Direction.right;
+  print([inferred, explicit]);
+}
+''';
+    await assertDiagnostics(code, [
+      if (expectShorthand) lint(code.indexOf('Direction.left'), 14),
+      lint(code.indexOf('Direction.right'), 15),
+    ]);
+  }
+
+  void test_25_rule_warning_enables_lint() async {
+    await _checkImplicitLocal('''
+linter:
+  rules:
+    prefer_shorthands: true
+    omit_local_variable_types: warning
+''', expectShorthand: false);
+  }
+
+  void test_25_rule_info_overrides_disabled_lint() async {
+    newFile('$testPackageRootPath/base.yaml', '''
+linter:
+  rules:
+    omit_local_variable_types: false
+''');
+    await _checkImplicitLocal('''
+include: base.yaml
+linter:
+  rules:
+    prefer_shorthands: true
+    omit_local_variable_types: info
+''', expectShorthand: false);
+  }
+
+  void test_25_rule_error_survives_unreadable_includes() async {
+    newFile('$testPackageRootPath/broken.yaml', 'linter: [');
+    newFile('$testPackageRootPath/base.yaml', '''
+linter:
+  rules:
+    omit_local_variable_types: error
+''');
+    await _checkImplicitLocal('''
+include: [missing.yaml, broken.yaml, base.yaml]
+linter:
+  rules:
+    prefer_shorthands: true
+''', expectShorthand: false);
+  }
+
+  void test_25_errors_warning_alone_does_not_enable_lint() async {
+    await _checkImplicitLocal('''
+linter:
+  rules: [prefer_shorthands]
+analyzer:
+  errors:
+    omit_local_variable_types: warning
+''', expectShorthand: true);
+  }
+
+  void test_25_errors_warning_overrides_ignore() async {
+    newFile('$testPackageRootPath/base.yaml', '''
+linter:
+  rules: [omit_local_variable_types]
+analyzer:
+  errors:
+    omit_local_variable_types: ignore
+''');
+    await _checkImplicitLocal('''
+include: base.yaml
+linter:
+  rules: [prefer_shorthands]
+analyzer:
+  errors:
+    omit_local_variable_types: warning
+''', expectShorthand: false);
+  }
+
+  void test_25_errors_false_ignores_lint() async {
+    await _checkImplicitLocal('''
+linter:
+  rules: [prefer_shorthands, omit_local_variable_types]
+analyzer:
+  errors:
+    omit_local_variable_types: false
+''', expectShorthand: true);
+  }
+
+  void test_25_shared_include_is_only_applied_once() async {
+    newFile('$testPackageRootPath/base.yaml', '''
+linter:
+  rules: [omit_local_variable_types]
+''');
+    newFile('$testPackageRootPath/a.yaml', '''
+include: base.yaml
+linter:
+  rules:
+    omit_local_variable_types: false
+''');
+    newFile('$testPackageRootPath/b.yaml', 'include: base.yaml');
+    await _checkImplicitLocal('''
+include: [a.yaml, b.yaml]
+linter:
+  rules: [prefer_shorthands]
+''', expectShorthand: true);
+  }
+
+  void test_25_relative_include_with_escaped_space() async {
+    newFile('$testPackageRootPath/base options.yaml', '''
+linter:
+  rules: [omit_local_variable_types]
+''');
+    await _checkImplicitLocal('''
+include: base%20options.yaml
+linter:
+  rules: [prefer_shorthands]
+''', expectShorthand: false);
   }
 }
