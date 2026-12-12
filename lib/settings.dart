@@ -14,6 +14,9 @@ class Settings {
     }
     final contents = file.readAsStringSync();
     final yaml = loadYaml(contents);
+    if (yaml is! YamlMap) {
+      return const Settings();
+    }
     final preferShorthands = yaml['prefer_shorthands'];
     if (preferShorthands is! YamlMap) {
       return const Settings();

@@ -204,6 +204,12 @@ extension AstNodeExtension on AstNode {
   }
 }
 
+extension VariableDeclarationListExtension on VariableDeclarationList {
+  bool get isLocalVariable =>
+      parent is VariableDeclarationStatement ||
+      parent is ForPartsWithDeclarations;
+}
+
 extension RecordTypeExtension on RecordType {
   DartType? getFieldTypeByNameOrIndex(int index, String? fieldName) {
     if (fieldName != null) {

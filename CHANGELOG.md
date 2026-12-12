@@ -1,3 +1,7 @@
+## 0.4.8
+
+- Skip converting implicit local variable declarations when `omit_local_variable_types` is enabled to avoid fix loops [#25](https://github.com/huanghui1998hhh/prefer_shorthands/issues/25).
+
 ## 0.4.7
 
 - Fix `factory constructors` with **body return** displayed warning that should not appeared.  [#21](https://github.com/huanghui1998hhh/prefer_shorthands/issues/21).
