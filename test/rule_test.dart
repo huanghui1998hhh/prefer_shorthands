@@ -3,7 +3,6 @@
 import 'dart:io';
 
 import 'package:analyzer/src/lint/registry.dart';
-import 'package:analyzer/utilities/package_config_file_builder.dart';
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:prefer_shorthands/main.dart';
 import 'package:prefer_shorthands/settings.dart';
@@ -747,7 +746,7 @@ linter:
     lintsPkg.addFile('lib/analysis_options.yaml', '''
 include: analysis_options.6.0.0.yaml
 ''');
-    writeTestPackageConfig(PackageConfigFileBuilder());
+    writeTestPackageConfig2();
 
     newAnalysisOptionsYamlFile(testPackageRootPath, '''
 include: package:my_lints/analysis_options.yaml
@@ -1033,5 +1032,62 @@ include: base%20options.yaml
 linter:
   rules: [prefer_shorthands]
 ''', expectShorthand: false);
+  }
+
+  void test_named_record_fields_and_mixed_records() async {
+    const code = '''
+({String name, Direction dir}) getNamedRecord() =>
+    (name: 'left', dir: Direction.left);
+
+void displayNamed(({Direction dir}) record) {}
+
+void main() {
+  final ({String name, Direction dir}) record = (
+    name: 'right',
+    dir: Direction.right,
+  );
+  final (Direction, {Direction dir}) mixed = (
+    dir: Direction.up,
+    Direction.down,
+  );
+  final (dir: Direction d, :String s) = (dir: Direction.left, s: 'a');
+  displayNamed((dir: Direction.up));
+  print([record, mixed, d, s]);
+}
+
+enum Direction { left, right, up, down }
+''';
+
+    final firstLeft = code.indexOf('Direction.left');
+    final secondLeft = code.indexOf('Direction.left', firstLeft + 1);
+    final firstUp = code.indexOf('Direction.up');
+    final secondUp = code.indexOf('Direction.up', firstUp + 1);
+
+    await assertDiagnostics(code, [
+      lint(firstLeft, 14),
+      lint(code.indexOf('Direction.right'), 15),
+      lint(firstUp, 12),
+      lint(code.indexOf('Direction.down'), 14),
+      lint(secondLeft, 14),
+      lint(secondUp, 12),
+    ]);
+  }
+
+  void test_function_typed_formal_parameter_default() async {
+    const code = '''
+Direction defaultDirection() => Direction.left;
+
+void f({
+  Direction dir = Direction.right,
+  Direction callback() = defaultDirection,
+}) {}
+
+enum Direction { left, right }
+''';
+
+    await assertDiagnostics(code, [
+      lint(code.indexOf('Direction.left'), 14),
+      lint(code.indexOf('Direction.right'), 15),
+    ]);
   }
 }

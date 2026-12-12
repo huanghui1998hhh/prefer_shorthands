@@ -130,9 +130,10 @@ extension TypedLiteralExtension on TypedLiteral {
         ),
       ) =>
         type,
-      DefaultFormalParameter(
-        parameter: SimpleFormalParameter(
+      FormalParameterDefaultClause(
+        parent: RegularFormalParameter(
           type: NamedType(:final InterfaceType type),
+          functionTypedSuffix: null,
         ),
       ) =>
         type,

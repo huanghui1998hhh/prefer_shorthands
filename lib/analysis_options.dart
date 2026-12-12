@@ -66,9 +66,9 @@ Set<String> _readRules(AnalysisContext context, Folder folder) {
   }
 
   for (final parent in folder.withAncestors) {
-    final file = parent.getChildAssumingFile('analysis_options.yaml');
-    if (file.exists) {
-      apply(FileSource(file));
+    final resource = parent.getChild('analysis_options.yaml');
+    if (resource is File && resource.exists) {
+      apply(FileSource(resource));
       break;
     }
   }

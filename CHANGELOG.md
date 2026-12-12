@@ -1,3 +1,7 @@
+## 0.5.0
+
+- **Breaking:** Support `analyzer` 13 and 14 (`>=13.0.0 <15.0.0`), `analyzer_plugin` `^0.14.9`, and `analysis_server_plugin` `^0.3.15`, adapting to the `analyzer 13.0.0` AST changes. [#28](https://github.com/huanghui1998hhh/prefer_shorthands/issues/28).
+
 ## 0.4.9
 
 - Support `analyzer` 10, 11, and 12 (`>=8.0.0 <13.0.0`) and `analyzer_plugin` 0.14 (`>=0.13.10 <0.15.0`). [#28](https://github.com/huanghui1998hhh/prefer_shorthands/issues/28).
