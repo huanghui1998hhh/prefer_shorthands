@@ -15,9 +15,9 @@ bool isLintRuleEnabled(RuleContext context, String ruleName) {
 
   // The analyzer merges analyzer.errors across includes and treats both
   // "ignore" and false as suppression. A severity here cannot enable a lint.
-  final code = ruleName.toUpperCase();
+  final code = ruleName.toLowerCase();
   for (final processor in options.errorProcessors) {
-    if (processor.code != code) continue;
+    if (processor.code.toLowerCase() != code) continue;
     if (processor.severity == null) return false;
     break;
   }

@@ -1,3 +1,7 @@
+## 0.4.9
+
+- Support `analyzer` 10, 11, and 12 (`>=8.0.0 <13.0.0`) and `analyzer_plugin` 0.14 (`>=0.13.10 <0.15.0`). [#28](https://github.com/huanghui1998hhh/prefer_shorthands/issues/28).
+
 ## 0.4.8
 
 - Skip converting implicit local variable declarations when `omit_local_variable_types` is enabled to avoid fix loops [#25](https://github.com/huanghui1998hhh/prefer_shorthands/issues/25).
